@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Medical Report Analyzer</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+            transition: 0.3s;
+        }
+
+        .dark { background: #121212; color: white; }
+
+        h2 { text-align: center; color: white; }
+
+        .container { max-width: 900px; margin: auto; }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-top: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        .dark .card { background: #1e1e1e; }
+
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        textarea {
+            width: 100%;
+            height: 80px;
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .bubble {
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            max-width: 75%;
+        }
+
+        .user { background: #d1e7dd; margin-left: auto; }
+        .ai { background: #e2e3e5; }
+
+        .meter {
+            height: 20px;
+            border-radius: 10px;
+            background: #ddd;
+            overflow: hidden;
+        }
+
+        .meter-fill {
+            height: 100%;
+            background: linear-gradient(90deg, green, orange, red);
+        }
+
+        .badge {
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            color: white;
+        }
+
+        .high { background: red; }
+        .low { background: orange; }
+        .normal { background: green; }
+
+        .alert {
+            background: #ffdddd;
+            padding: 10px;
+            border-radius: 10px;
+            color: red;
+            margin-top: 10px;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="top-bar">
+    <h2>🏥 AI Medical Analyzer</h2>
+    <button onclick="toggleDark()">🌙</button>
+</div>
+
+<!-- Upload -->
+<div class="card">
+    <form method="POST" enctype="multipart/form-data">
+        <input type="file" name="file" required>
+        <button type="submit">Analyze</button>
+    </form>
+</div>
+
+{% if error %}
+<div class="card" style="color:red;">{{ error }}</div>
+{% endif %}
+
+{% if result %}
+
+<!-- AI Analysis -->
+<div class="card">
+    <h3>🤖 AI Insights</h3>
+    <div id="aiText"></div>
+
+    <button onclick="copyText()">📋 Copy</button>
+    <button onclick="downloadReport()">📄 Download</button>
+</div>
+
+<!-- Risk -->
+<div class="card">
+    <h3>📊 Risk Level: {{ result.status }}</h3>
+    <div class="meter">
+        <div class="meter-fill" style="width: {{ result.risk_score }}%;"></div>
+    </div>
+    <p>Score: {{ result.risk_score }}/100</p>
+</div>
+
+<!-- Lab Values -->
+<div class="card">
+    <h3>🔬 Lab Analysis</h3>
+
+    {% if result.lab_values %}
+        <ul>
+            {% for key, val in result.lab_values.items() %}
+                <li><b>{{ key }}</b>: {{ val }}</li>
+            {% endfor %}
+        </ul>
+
+        <h4>📊 Interpretation</h4>
+        <ul>
+            {% for i in result.lab_interpretation %}
+                <li>
+                    {{ i }}
+                    {% if "HIGH" in i %}
+                        <span class="badge high">HIGH</span>
+                    {% elif "LOW" in i %}
+                        <span class="badge low">LOW</span>
+                    {% else %}
+                        <span class="badge normal">NORMAL</span>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No lab values detected</p>
+    {% endif %}
+</div>
+
+<!-- Emergency Alerts -->
+<div class="card">
+    <h3>🚨 Emergency Alerts</h3>
+
+    {% for e in result.emergency %}
+        <div class="alert">{{ e }}</div>
+    {% endfor %}
+</div>
+
+<!-- Multi Agent Doctors -->
+<div class="card">
+    <h3>👨‍⚕️ Doctor Opinions</h3>
+    <pre style="white-space: pre-line;">{{ result.doctors }}</pre>
+</div>
+
+<!-- Chat -->
+<div class="card">
+    <h3>💬 AI Chat</h3>
+
+    <textarea id="question" placeholder="Ask anything..."></textarea>
+    <br><br>
+
+    <button onclick="askAI()">Ask AI</button>
+    <button onclick="clearChat()">Clear</button>
+
+    <div id="chatBox" style="margin-top:15px; max-height:300px; overflow-y:auto;">
+        <i>Start chatting...</i>
+    </div>
+</div>
+
+<script>
+const reportText = {{ (result.raw_text if result else "") | tojson | safe }};
+const aiFullText = {{ (result.ai_analysis if result else "") | tojson | safe }};
+
+const chatBox = document.getElementById("chatBox");
+const inputBox = document.getElementById("question");
+
+// Typing animation
+function typeEffect(text, element) {
+    let i = 0;
+    function typing() {
+        if (i < text.length) {
+            element.innerHTML += text.charAt(i);
+            i++;
+            setTimeout(typing, 10);
+        }
+    }
+    typing();
+}
+typeEffect(aiFullText, document.getElementById("aiText"));
+
+// Dark mode
+function toggleDark() {
+    document.body.classList.toggle("dark");
+}
+
+// Copy
+function copyText() {
+    navigator.clipboard.writeText(aiFullText);
+    alert("Copied!");
+}
+
+// Download
+function downloadReport() {
+    const blob = new Blob([aiFullText], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "report.txt";
+    a.click();
+}
+
+// Chat
+function addMessage(text, type) {
+    const msg = document.createElement("div");
+    msg.classList.add("bubble", type);
+    msg.innerText = text;
+    chatBox.appendChild(msg);
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function clearChat() {
+    chatBox.innerHTML = "<i>Chat cleared</i>";
+}
+
+async function askAI() {
+    const query = inputBox.value.trim();
+    if (!query) return;
+
+    addMessage(query, "user");
+    inputBox.value = "";
+
+    const loading = document.createElement("div");
+    loading.innerHTML = "<i>🤖 Thinking...</i>";
+    chatBox.appendChild(loading);
+
+    try {
+        const res = await fetch("/chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/x-www-form-urlencoded"},
+            body: new URLSearchParams({
+                query: query,
+                report: reportText
+            })
+        });
+
+        const data = await res.json();
+        chatBox.removeChild(loading);
+        addMessage(data.response, "ai");
+
+    } catch {
+        chatBox.removeChild(loading);
+        addMessage("Error connecting AI", "ai");
+    }
+}
+
+// Enter to send
+inputBox.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        askAI();
+    }
+});
+</script>
+
+{% endif %}
+
+</div>
+
+</body>
+</html>
